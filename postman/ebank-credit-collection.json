@@ -1,0 +1,84 @@
+{
+  "info": {
+    "name": "E-Bank Credit Extension API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Auth - Get Client1 Token",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:8080/realms/ebank/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "grant_type", "value": "password" },
+            { "key": "client_id", "value": "ebank-angular" },
+            { "key": "username", "value": "client1" },
+            { "key": "password", "value": "client123" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Client - Submit Credit Request",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:9999/api/credits",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{client1_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 20000,\n  \"durationMonths\": 24\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Client - My Credit Requests",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:9999/api/credits/my",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{client1_token}}" }
+        ]
+      }
+    },
+    {
+      "name": "4. Client - My Notifications",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:9999/api/notifications/my",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{client1_token}}" }
+        ]
+      }
+    },
+    {
+      "name": "5. Advisor - Dashboard Stats",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:9999/api/advisor/dashboard/stats",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{advisor_token}}" }
+        ]
+      }
+    },
+    {
+      "name": "6. Advisor - Accept Credit Request",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:9999/api/advisor/credits/{{reference}}/accept",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{advisor_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Dossier complet et capacité de remboursement vérifiée\"\n}"
+        }
+      }
+    }
+  ]
+}
