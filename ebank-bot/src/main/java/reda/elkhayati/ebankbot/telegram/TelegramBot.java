@@ -1,6 +1,7 @@
 package halima.idouaksim.ebankbot.telegram;
 
 import halima.idouaksim.ebankbot.agents.EbankAIAgent;
+import halima.idouaksim.ebankbot.credit.TelegramCreditStateMachine;
 import jakarta.annotation.PostConstruct;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -29,10 +30,12 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     @Value("${telegram.token}")
     private String telegramBotToken;
-    private EbankAIAgent aiAgent;
+    private final EbankAIAgent aiAgent;
+    private final TelegramCreditStateMachine creditStateMachine;
 
-    public TelegramBot(EbankAIAgent aiAgent) {
+    public TelegramBot(EbankAIAgent aiAgent, TelegramCreditStateMachine creditStateMachine) {
         this.aiAgent = aiAgent;
+        this.creditStateMachine = creditStateMachine;
     }
 
     @PostConstruct
@@ -49,8 +52,19 @@ public class TelegramBot extends TelegramLongPollingBot {
     public void onUpdateReceived(Update telegraRequest) {
         try {
             if(!telegraRequest.hasMessage()) return;
+            if (creditStateMachine.isDuplicateUpdate(telegraRequest.getUpdateId())) return;
             String messageText = telegraRequest.getMessage().getText();
             Long chatId = telegraRequest.getMessage().getChatId();
+            Long telegramUserId = telegraRequest.getMessage().getFrom() != null
+                    ? telegraRequest.getMessage().getFrom().getId()
+                    : chatId;
+            if (messageText != null) {
+                var creditReply = creditStateMachine.handleMessage(telegramUserId, messageText);
+                if (creditReply.isPresent()) {
+                    sendTextMessage(chatId, creditReply.get());
+                    return;
+                }
+            }
             List<PhotoSize> photos = telegraRequest.getMessage().getPhoto();
             List<Media> mediaList = new ArrayList<>();
             String caption =null;
