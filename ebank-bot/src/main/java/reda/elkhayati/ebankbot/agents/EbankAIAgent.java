@@ -25,6 +25,13 @@ public class EbankAIAgent {
     }
 
     public String chat(Prompt prompt) {
-        return chatClient.prompt(prompt).call().content();
+        return chat(prompt, "default");
+    }
+
+    public String chat(Prompt prompt, String conversationId) {
+        return chatClient.prompt(prompt)
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .call()
+                .content();
     }
 }

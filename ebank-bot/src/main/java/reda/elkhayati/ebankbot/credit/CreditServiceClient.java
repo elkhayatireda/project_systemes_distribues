@@ -18,7 +18,7 @@ public class CreditServiceClient {
 
     public CreditServiceClient(
             @Value("${credit.service.url:http://localhost:8059}") String creditServiceUrl,
-            @Value("${ebank.internal.secret:ebank-internal-secret-change-in-prod}") String internalSecret) {
+            @Value("${ebank.internal.secret}") String internalSecret) {
         this.restClient = RestClient.builder().baseUrl(creditServiceUrl).build();
         this.internalSecret = internalSecret;
     }
