@@ -97,6 +97,10 @@ public class TelegramLinkService {
     @Transactional
     public void revokeLink(String customerId) {
         linkRepository.deleteByCustomerId(customerId);
+        tokenRepository.findByCustomerIdAndUsedFalse(customerId).forEach(t -> {
+            t.setUsed(true);
+            tokenRepository.save(t);
+        });
     }
 
     @Transactional(readOnly = true)

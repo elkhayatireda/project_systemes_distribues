@@ -139,8 +139,8 @@ export class AdvisorDashboardComponent implements OnInit {
 
   loadAll() {
     this.loading.set(true);
-    const fromIso = this.fromDate ? `${this.fromDate}T00:00:00Z` : undefined;
-    const toIso = this.toDate ? `${this.toDate}T23:59:59Z` : undefined;
+    const fromIso = this.fromDate ? `${this.fromDate}T00:00:00.000Z` : undefined;
+    const toIso = this.toDate ? `${this.toDate}T23:59:59.999Z` : undefined;
 
     this.creditService.getAdvisorStats(fromIso, toIso).subscribe(s => this.stats.set(s));
     this.creditService.getAdvisorCredits(fromIso, toIso).subscribe({

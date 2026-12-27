@@ -88,11 +88,11 @@ public class TelegramCreditStateMachine {
         }
 
         if (session.state == State.AWAITING_DURATION) {
-            BigDecimal dur = parseNumber(trimmed);
-            if (dur == null || dur.intValue() < 3 || dur.intValue() > 360) {
-                return Optional.of("Veuillez saisir une durée valide entre 3 et 360 mois (ou tapez 'annuler').");
+            Integer dur = parseStrictInteger(trimmed);
+            if (dur == null || dur < 3 || dur > 360) {
+                return Optional.of("Veuillez saisir une durée entière valide entre 3 et 360 mois (ou tapez 'annuler').");
             }
-            session.durationMonths = dur.intValue();
+            session.durationMonths = dur;
             session.state = State.AWAITING_CONFIRMATION;
             return Optional.of(String.format(
                     "Vous souhaitez demander un crédit de %s MAD sur %d mois. Confirmez-vous cette demande ? (Oui / Non)",
@@ -102,7 +102,7 @@ public class TelegramCreditStateMachine {
         }
 
         if (session.state == State.AWAITING_CONFIRMATION) {
-            if (lower.contains("oui") || lower.contains("confirme") || lower.equals("ok")) {
+            if (isStrictConfirmation(lower)) {
                 BigDecimal amount = session.amount;
                 int duration = session.durationMonths;
                 resetSession(telegramUserId);
@@ -174,16 +174,40 @@ public class TelegramCreditStateMachine {
         sessions.remove(telegramUserId);
     }
 
-    private BigDecimal parseNumber(String input) {
-        String cleaned = input.replaceAll("\\s+", "");
-        Matcher m = NUMBER_PATTERN.matcher(cleaned);
-        if (m.find()) {
-            try {
-                return new BigDecimal(m.group(1).replace(",", "."));
-            } catch (NumberFormatException ignored) {
-            }
+    private boolean isStrictConfirmation(String lower) {
+        if (lower.contains("ne ") || lower.contains("pas") || lower.contains("non")) {
+            return false;
         }
-        return null;
+        return lower.equals("oui")
+                || lower.equals("oui, je confirme")
+                || lower.equals("oui je confirme")
+                || lower.equals("je confirme")
+                || lower.equals("confirmer")
+                || lower.equals("ok");
+    }
+
+    private BigDecimal parseNumber(String input) {
+        String cleaned = input.replaceAll("\\s+", "").replace(",", ".");
+        if (!cleaned.matches("^-?\\d+(\\.\\d+)?$")) {
+            return null;
+        }
+        try {
+            return new BigDecimal(cleaned);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private Integer parseStrictInteger(String input) {
+        String cleaned = input.replaceAll("\\s+", "");
+        if (!cleaned.matches("^-?\\d+$")) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(cleaned);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private String formatSingleRequest(Map<String, Object> req) {
