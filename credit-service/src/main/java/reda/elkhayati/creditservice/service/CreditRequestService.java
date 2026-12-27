@@ -24,6 +24,8 @@ public class CreditRequestService {
 
     private static final String REF_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Instant NO_LOWER_BOUND = Instant.EPOCH;
+    private static final Instant NO_UPPER_BOUND = Instant.parse("9999-12-31T00:00:00Z");
 
     private final CreditRequestRepository creditRequestRepository;
     private final OutboxService outboxService;
@@ -95,7 +97,7 @@ public class CreditRequestService {
 
     @Transactional(readOnly = true)
     public List<CreditRequestResponseDto> getAllForAdvisor(Instant from, Instant to, CreditRequestStatus status) {
-        return creditRequestRepository.findFiltered(from, to, status)
+        return findFiltered(from, to, status)
                 .stream()
                 .map(this::toDto)
                 .toList();
@@ -149,7 +151,7 @@ public class CreditRequestService {
 
     @Transactional(readOnly = true)
     public AdvisorDashboardStatsDto getDashboardStats(Instant from, Instant to) {
-        List<CreditRequest> requests = creditRequestRepository.findFiltered(from, to, null);
+        List<CreditRequest> requests = findFiltered(from, to, null);
 
         long pending = requests.stream().filter(r -> r.getStatus() == CreditRequestStatus.PENDING).count();
         long accepted = requests.stream().filter(r -> r.getStatus() == CreditRequestStatus.ACCEPTED).count();
@@ -162,6 +164,17 @@ public class CreditRequestService {
                 .orElse(0.0);
 
         return new AdvisorDashboardStatsDto(pending, accepted, rejected, Math.round(avgHours * 100.0) / 100.0);
+    }
+
+    /**
+     * PostgreSQL ne peut pas typer un paramètre de date nul ("? IS NULL") :
+     * une borne absente est donc remplacée par une date extrême.
+     */
+    private List<CreditRequest> findFiltered(Instant from, Instant to, CreditRequestStatus status) {
+        return creditRequestRepository.findFiltered(
+                from != null ? from : NO_LOWER_BOUND,
+                to != null ? to : NO_UPPER_BOUND,
+                status);
     }
 
     private String generateUniqueReference() {

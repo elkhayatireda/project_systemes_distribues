@@ -19,8 +19,8 @@ public interface CreditRequestRepository extends JpaRepository<CreditRequest, Lo
     List<CreditRequest> findAllByOrderBySubmittedAtDesc();
 
     @Query("SELECT c FROM CreditRequest c WHERE " +
-           "(:from IS NULL OR c.submittedAt >= :from) AND " +
-           "(:to IS NULL OR c.submittedAt <= :to) AND " +
+           "c.submittedAt >= :from AND " +
+           "c.submittedAt <= :to AND " +
            "(:status IS NULL OR c.status = :status) " +
            "ORDER BY c.submittedAt DESC")
     List<CreditRequest> findFiltered(

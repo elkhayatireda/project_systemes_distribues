@@ -107,19 +107,16 @@ public class TelegramCreditStateMachine {
                 int duration = session.durationMonths;
                 resetSession(telegramUserId);
                 try {
-                    CreditMcpTools.setCurrentTelegramUser(telegramUserId);
-                    Map<String, Object> result = creditMcpTools.submitCreditRequest(amount, duration);
+                    Map<String, Object> result = creditMcpTools.submitCreditRequest(telegramUserId, amount, duration);
                     String reference = String.valueOf(result.get("reference"));
                     return Optional.of(String.format(
                             "Votre demande a été enregistrée. Référence : %s. Statut : En attente.",
                             reference
                     ));
-                } catch (HttpClientErrorException e) {
-                    return Optional.of("Impossible d'enregistrer la demande : " + extractErrorMessage(e));
+                } catch (CreditToolException e) {
+                    return Optional.of("Impossible d'enregistrer la demande : " + e.getMessage());
                 } catch (Exception e) {
                     return Optional.of("Erreur technique lors de l'enregistrement de votre demande. Veuillez réessayer.");
-                } finally {
-                    CreditMcpTools.clearCurrentTelegramUser();
                 }
             } else {
                 return Optional.of("Veuillez répondre par 'Oui' pour confirmer ou 'Non' / 'Annuler' pour annuler.");
@@ -129,14 +126,13 @@ public class TelegramCreditStateMachine {
         // 4. Intent detection when IDLE: credit tracking
         if (lower.contains("statut") || lower.contains("suivi") || lower.contains("mes demandes") || REF_PATTERN.matcher(trimmed).find()) {
             try {
-                CreditMcpTools.setCurrentTelegramUser(telegramUserId);
                 Matcher refMatcher = REF_PATTERN.matcher(trimmed);
                 if (refMatcher.find()) {
                     String ref = refMatcher.group(1).toUpperCase(Locale.ROOT);
-                    Map<String, Object> req = creditMcpTools.getCreditRequestStatus(ref);
+                    Map<String, Object> req = creditMcpTools.getCreditRequestStatus(telegramUserId, ref);
                     return Optional.of(formatSingleRequest(req));
                 } else {
-                    List<Map<String, Object>> list = creditMcpTools.getMyCreditRequests();
+                    List<Map<String, Object>> list = creditMcpTools.getMyCreditRequests(telegramUserId);
                     if (list == null || list.isEmpty()) {
                         return Optional.of("Vous n'avez aucune demande de crédit enregistrée.");
                     }
@@ -146,16 +142,10 @@ public class TelegramCreditStateMachine {
                     }
                     return Optional.of(sb.toString().trim());
                 }
-            } catch (HttpClientErrorException.Forbidden e) {
-                return Optional.of("Accès refusé : vous n'êtes pas autorisé à consulter cette demande.");
-            } catch (HttpClientErrorException.NotFound e) {
-                return Optional.of("Demande de crédit introuvable.");
-            } catch (HttpClientErrorException e) {
-                return Optional.of(extractErrorMessage(e));
+            } catch (CreditToolException e) {
+                return Optional.of(e.getMessage());
             } catch (Exception e) {
                 return Optional.of("Impossible de récupérer vos demandes pour le moment.");
-            } finally {
-                CreditMcpTools.clearCurrentTelegramUser();
             }
         }
 
@@ -224,13 +214,5 @@ public class TelegramCreditStateMachine {
             case "REJECTED" -> "refusée";
             default -> status;
         };
-    }
-
-    private String extractErrorMessage(HttpClientErrorException e) {
-        String body = e.getResponseBodyAsString();
-        if (body.contains("pas associé")) {
-            return "Votre compte Telegram n'est pas associé à un compte E-Bank. Veuillez effectuer la liaison depuis l'application web.";
-        }
-        return "Opération refusée (" + e.getStatusCode().value() + ").";
     }
 }

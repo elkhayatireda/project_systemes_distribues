@@ -1,58 +1,68 @@
 package halima.idouaksim.ebankbot.credit;
 
-import org.springframework.ai.tool.annotation.Tool;
-import org.springframework.ai.tool.annotation.ToolParam;
+import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+/** Appelle, via le protocole MCP, les outils exposés par credit-service. */
 @Service
 public class CreditMcpTools {
 
-    private static final ThreadLocal<Long> CURRENT_TELEGRAM_USER = new ThreadLocal<>();
+    private final McpSyncClient creditClient;
+    private final JsonMapper jsonMapper = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .build();
 
-    private final CreditServiceClient creditServiceClient;
-
-    public CreditMcpTools(CreditServiceClient creditServiceClient) {
-        this.creditServiceClient = creditServiceClient;
+    public CreditMcpTools(List<McpSyncClient> mcpClients) {
+        this.creditClient = mcpClients.stream()
+                .filter(client -> CreditMcpConfig.CREDIT_CONNECTION.equals(client.getClientInfo().title()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Connexion MCP 'credit' non configurée."));
     }
 
-    public static void setCurrentTelegramUser(Long telegramUserId) {
-        CURRENT_TELEGRAM_USER.set(telegramUserId);
+    public Map<String, Object> submitCreditRequest(Long telegramUserId, BigDecimal amount, int durationMonths) {
+        return jsonMapper.readValue(
+                call("submitCreditRequest", Map.of(
+                        "telegramUserId", telegramUserId,
+                        "amount", amount,
+                        "durationMonths", durationMonths)),
+                new TypeReference<>() {});
     }
 
-    public static void clearCurrentTelegramUser() {
-        CURRENT_TELEGRAM_USER.remove();
+    public List<Map<String, Object>> getMyCreditRequests(Long telegramUserId) {
+        return jsonMapper.readValue(
+                call("getMyCreditRequests", Map.of("telegramUserId", telegramUserId)),
+                new TypeReference<>() {});
     }
 
-    @Tool(description = "Soumettre une demande de crédit pour le client authentifié via Telegram après confirmation explicite.")
-    public Map<String, Object> submitCreditRequest(
-            @ToolParam(description = "Montant du crédit en MAD (entre 1000 et 10000000)") BigDecimal amount,
-            @ToolParam(description = "Durée du crédit en mois (entre 3 et 360)") int durationMonths) {
-        Long userId = requireUser();
-        return creditServiceClient.submitCreditRequest(userId, amount, durationMonths);
+    public Map<String, Object> getCreditRequestStatus(Long telegramUserId, String reference) {
+        return jsonMapper.readValue(
+                call("getCreditRequestStatus", Map.of(
+                        "telegramUserId", telegramUserId,
+                        "reference", reference)),
+                new TypeReference<>() {});
     }
 
-    @Tool(description = "Récupérer la liste des demandes de crédit du client authentifié.")
-    public List<Map<String, Object>> getMyCreditRequests() {
-        Long userId = requireUser();
-        return creditServiceClient.getMyCreditRequests(userId);
-    }
-
-    @Tool(description = "Récupérer le statut d'une demande de crédit spécifique par sa référence.")
-    public Map<String, Object> getCreditRequestStatus(
-            @ToolParam(description = "Référence de la demande de crédit (ex: CR-XXXXXX)") String reference) {
-        Long userId = requireUser();
-        return creditServiceClient.getCreditRequestStatus(userId, reference);
-    }
-
-    private Long requireUser() {
-        Long userId = CURRENT_TELEGRAM_USER.get();
-        if (userId == null) {
-            throw new IllegalStateException("Utilisateur Telegram non authentifié.");
+    private String call(String tool, Map<String, Object> arguments) {
+        McpSchema.CallToolResult result = creditClient.callTool(
+                McpSchema.CallToolRequest.builder(tool).arguments(arguments).build());
+        String text = result.content().stream()
+                .filter(McpSchema.TextContent.class::isInstance)
+                .map(content -> ((McpSchema.TextContent) content).text())
+                .collect(Collectors.joining("\n"));
+        if (Boolean.TRUE.equals(result.isError())) {
+            // Spring AI place le message de la cause d'origine sur la dernière ligne.
+            String[] lines = text.strip().split("\\R");
+            throw new CreditToolException(lines[lines.length - 1]);
         }
-        return userId;
+        return text;
     }
 }
