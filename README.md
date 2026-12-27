@@ -347,6 +347,10 @@ Client > oui
 Bot    > Votre demande a été enregistrée. Référence : CR-CSBWXK. Statut : En attente.
 ```
 
+![Dialogue du chatbot dans le terminal](docs/captures/14-dialogue-chatbot.png)
+
+*Sortie du chatbot affichée dans un terminal.*
+
 ![Les deux demandes du client](docs/captures/07-client-deux-demandes.png)
 
 ### Scénario 5 : accès interdits par l'API
